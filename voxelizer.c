@@ -344,10 +344,7 @@ vx_mesh_t* vx_mesh_alloc(int nvertices, int nindices)
 
 vx_mesh_t* vx_color_mesh_alloc(int nvertices, int nindices)
 {
-    vx_mesh_t* mesh = vx_mesh_alloc(nvertices, nindices);
-    mesh->colors = VX_CALLOC(vx_color_t, nvertices);
-    if (!mesh->colors) { return NULL; }
-    return mesh;
+    return vx_mesh_alloc(nvertices, nindices);
 }
 
 float vx__map_to_voxel(float position, float voxelSize, bool min)

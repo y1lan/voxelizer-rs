@@ -34,10 +34,18 @@ pub struct PointCloud {
 	pub colours: Vec<Colour>
 }
 
+struct AllocatedMesh(*mut vx_mesh);
+
+impl Drop for AllocatedMesh {
+	fn drop(&mut self) {
+		unsafe { vx_mesh_free(self.0); }
+	}
+}
+
 impl Mesh {
 	pub fn voxelize_pointcloud(&self, voxel_size: Vector3, precision: f32) -> PointCloud {
 		let vx_mesh = self.allocate();
-		let vx_pointcloud = unsafe { vx_voxelize_pc(vx_mesh, voxel_size.x, voxel_size.y, voxel_size.z, precision) };
+		let vx_pointcloud = unsafe { vx_voxelize_pc(vx_mesh.0, voxel_size.x, voxel_size.y, voxel_size.z, precision) };
 		let pointcloud = PointCloud::from_vx(vx_pointcloud);
 		unsafe { vx_point_cloud_free(vx_pointcloud) };
 		pointcloud
@@ -45,15 +53,15 @@ impl Mesh {
 	
 	pub fn voxelize(&self, voxel_size: Vector3, precision: f32) -> Mesh {
 		let vx_mesh = self.allocate();
-		let vx_mesh = unsafe { vx_voxelize(vx_mesh, voxel_size.x, voxel_size.y, voxel_size.z, precision) };
-		let mesh = Mesh::from_vx(vx_mesh);
-		unsafe { vx_mesh_free(vx_mesh) };
+		let vx_output = unsafe { vx_voxelize(vx_mesh.0, voxel_size.x, voxel_size.y, voxel_size.z, precision) };
+		let mesh = Mesh::from_vx(vx_output);
+		unsafe { vx_mesh_free(vx_output) };
 		mesh
 	}
 	
 	pub fn voxelize_texture(&self, width: u32, height: u32, depth: u32) -> Vec<u32> {
 		let mesh = self.allocate();
-		let texture = unsafe { vx_voxelize_snap_3dgrid(mesh, width, height, depth) };
+		let texture = unsafe { vx_voxelize_snap_3dgrid(mesh.0, width, height, depth) };
 		
 		let mut tex: Vec<u32> = Vec::new();
 		let volume = width * height * depth;
@@ -75,37 +83,37 @@ impl Mesh {
 		}
 	}
 	
-	fn allocate(&self) -> *mut vx_mesh {
-		let mesh = unsafe { 
+	fn allocate(&self) -> AllocatedMesh {
+		let mesh = AllocatedMesh(unsafe { 
 			match self.colours.len() > 0 {
 				true => vx_mesh_alloc(self.vertices.len() as i32, self.indices.len() as i32),
 				false => vx_color_mesh_alloc(self.vertices.len() as i32, self.indices.len() as i32)
 			}
-		};
+		});
 		
 		unsafe {
-			let vertices = (*mesh).vertices;
+			let vertices = (*mesh.0).vertices;
 			for i in 0..self.vertices.len() {
 				let v = vx_vertex { v: self.vertices[i].v };
 				vertices.offset(i as isize).write(v);
 			}
 			
-			let colours = (*mesh).colors;
+			let colours = (*mesh.0).colors;
 			for i in 0..self.colours.len() {
 				let colour = &self.colours[i];
 				let c = vx_color { r: colour.r, g: colour.g, b: colour.b };
 				colours.offset(i as isize).write(c);
 			}
 			
-			let normals = (*mesh).normals;
+			let normals = (*mesh.0).normals;
 			for i in 0..self.normals.len() {
 				let normal = &self.normals[i];
 				let n = vx_vec3 { x: normal.x, y: normal.y, z: normal.z };
 				normals.offset(i as isize).write(n);
 			}
 			
-			let indices = (*mesh).indices;
-			let normalindices = (*mesh).normalindices;
+			let indices = (*mesh.0).indices;
+			let normalindices = (*mesh.0).normalindices;
 			for i in 0..self.indices.len() {
 				let index = self.indices[i];
 				indices.offset(i as isize).write(index);
@@ -113,9 +121,9 @@ impl Mesh {
 				normalindices.offset(i as isize).write(index);
 			}
 			
-			(*mesh).nindices = self.indices.len();
-			(*mesh).nvertices = self.vertices.len();
-			(*mesh).nnormals = self.normals.len();
+			(*mesh.0).nindices = self.indices.len();
+			(*mesh.0).nvertices = self.vertices.len();
+			(*mesh.0).nnormals = self.normals.len();
 		}
 		
 		mesh
